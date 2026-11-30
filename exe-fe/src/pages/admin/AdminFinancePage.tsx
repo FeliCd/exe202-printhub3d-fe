@@ -208,6 +208,7 @@ export default function AdminFinancePage() {
         </div>
       </div>
 
+      {/* Tạm ẩn cảnh báo đối soát & dữ liệu đơn hoàn tất theo yêu cầu:
       {(reconciliationItems.length > 0 || completionIssues.length > 0) && (
         <div className="p-5 rounded-2xl bg-amber-950/30 border border-amber-500/40 app-light:bg-amber-50 app-light:border-amber-300 space-y-3 text-xs">
           <div className="flex items-center gap-2 font-mono font-bold text-amber-300 app-light:text-amber-900">
@@ -259,6 +260,7 @@ export default function AdminFinancePage() {
           )}
         </div>
       )}
+      */}
 
       {/* Transaction Logs Table */}
       <div className="p-5 sm:p-6 rounded-2xl bg-surface border border-border space-y-4 text-xs shadow-lg relative overflow-hidden">

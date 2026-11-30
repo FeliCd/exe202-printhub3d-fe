@@ -97,8 +97,16 @@ export interface AdminCustomOrderReviewDTO {
   rating: number;
   comment?: string | null;
   imageUrls: string[];
+  isPublic?: boolean;
+  publicUpdatedAt?: string | null;
   createdAt: string;
   updatedAt?: string | null;
+}
+
+export interface CustomReviewVisibilityResponseDTO {
+  review: AdminCustomOrderReviewDTO;
+  publicCount: number;
+  maxPublicLimit: number;
 }
 
 export const reviewService = {
@@ -120,8 +128,14 @@ export const reviewService = {
   getAdminReviewSummary: () =>
     read<AdminReviewSummaryDTO>('/admin/reviews/summary'),
 
+  getAdminCustomReviewSummary: () =>
+    read<AdminReviewSummaryDTO>('/admin/reviews/custom-orders/summary'),
+
   updateReviewVisibility: (reviewId: number, isPublic: boolean) =>
     send<ReviewVisibilityResponseDTO>(`/admin/reviews/${reviewId}/visibility`, { isPublic }, 'patch'),
+
+  updateCustomReviewVisibility: (reviewId: number, isPublic: boolean) =>
+    send<CustomReviewVisibilityResponseDTO>(`/admin/reviews/custom-orders/${reviewId}/visibility`, { isPublic }, 'patch'),
 
   uploadReviewImage: async (file: File): Promise<string> => {
     const formData = new FormData();

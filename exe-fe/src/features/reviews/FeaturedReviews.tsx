@@ -36,7 +36,7 @@ export default function FeaturedReviews() {
         ) : (
           <ul className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {reviews.map(review => (
-              <li key={review.id} className="min-w-0 overflow-hidden rounded-2xl border border-border bg-surface">
+              <li key={`${review.id}-${review.createdAt}-${review.productTitle}`} className="min-w-0 overflow-hidden rounded-2xl border border-border bg-surface">
                 {review.imageUrls.length > 0 && (
                   <button
                     type="button"

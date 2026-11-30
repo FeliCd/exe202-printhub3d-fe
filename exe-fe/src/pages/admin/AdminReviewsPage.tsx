@@ -23,10 +23,11 @@ export default function AdminReviewsPage() {
   const [scope, setScope] = useState<ReviewScope>('PRODUCT');
   const [rating, setRating] = useState('');
   const [visibility, setVisibility] = useState<VisibilityFilter>('ALL');
+  const [customVisibility, setCustomVisibility] = useState<VisibilityFilter>('ALL');
   const [page, setPage] = useState(0);
   const [customPage, setCustomPage] = useState(0);
   const [gallery, setGallery] = useState<ReviewPhotos | null>(null);
-  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const params = new URLSearchParams({ page: String(page) });
@@ -36,6 +37,8 @@ export default function AdminReviewsPage() {
 
   const customParams = new URLSearchParams({ page: String(customPage) });
   if (rating) customParams.set('rating', rating);
+  if (customVisibility === 'PUBLIC') customParams.set('isPublic', 'true');
+  if (customVisibility === 'HIDDEN') customParams.set('isPublic', 'false');
 
   const { data, error, loading, reload } = useRemote<PageDTO<ProductReviewDTO>>(`/admin/reviews?${params}`);
   const { data: summary, reload: reloadSummary } = useRemote<AdminReviewSummaryDTO>('/admin/reviews/summary');
@@ -45,18 +48,26 @@ export default function AdminReviewsPage() {
     loading: customLoading,
     reload: reloadCustom,
   } = useRemote<PageDTO<AdminCustomOrderReviewDTO>>(`/admin/reviews/custom-orders?${customParams}`);
+  const { data: customSummary, reload: reloadCustomSummary } = useRemote<AdminReviewSummaryDTO>(
+    '/admin/reviews/custom-orders/summary',
+  );
 
   const reviews = data?.content ?? [];
   const totalPages = data?.totalPages ?? page + 1;
-  const maxPublicLimit = summary?.maxPublicLimit ?? 10;
-  const publicCount = summary?.publicCount ?? 0;
-  const hiddenCount = summary?.hiddenCount ?? Math.max(0, (data?.totalElements ?? 0) - publicCount);
+  const maxPublicLimit = summary?.maxPublicLimit ?? customSummary?.maxPublicLimit ?? 10;
+
+  const productPublicCount = summary?.publicCount ?? 0;
+  const productHiddenCount = summary?.hiddenCount ?? Math.max(0, (data?.totalElements ?? 0) - productPublicCount);
   const totalCount = summary?.totalReviews ?? data?.totalElements ?? 0;
-  const isAtPublicLimit = publicCount >= maxPublicLimit;
 
   const customReviews = customData?.content ?? [];
   const customTotalPages = customData?.totalPages ?? customPage + 1;
-  const customTotalCount = customData?.totalElements ?? 0;
+  const customPublicCount = customSummary?.publicCount ?? 0;
+  const customTotalCount = customSummary?.totalReviews ?? customData?.totalElements ?? 0;
+  const customHiddenCount = customSummary?.hiddenCount ?? Math.max(0, customTotalCount - customPublicCount);
+
+  const totalPublicCount = productPublicCount + customPublicCount;
+  const isAtPublicLimit = totalPublicCount >= maxPublicLimit;
 
   const handleToggleVisibility = async (review: ProductReviewDTO) => {
     const currentlyPublic = Boolean(review.isPublic);
@@ -69,7 +80,7 @@ export default function AdminReviewsPage() {
       return;
     }
 
-    setTogglingId(review.id);
+    setTogglingKey(`product-${review.id}`);
     setFeedback(null);
     try {
       const res = await reviewService.updateReviewVisibility(review.id, nextPublic);
@@ -81,6 +92,7 @@ export default function AdminReviewsPage() {
       });
       reload();
       reloadSummary();
+      reloadCustomSummary();
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -88,9 +100,125 @@ export default function AdminReviewsPage() {
       });
       reload();
       reloadSummary();
+      reloadCustomSummary();
     } finally {
-      setTogglingId(null);
+      setTogglingKey(null);
     }
+  };
+
+  const handleToggleCustomVisibility = async (review: AdminCustomOrderReviewDTO) => {
+    const currentlyPublic = Boolean(review.isPublic);
+    const nextPublic = !currentlyPublic;
+    if (nextPublic && isAtPublicLimit) {
+      setFeedback({
+        type: 'error',
+        message: `Đã đạt giới hạn tối đa ${maxPublicLimit} đánh giá công khai. Vui lòng tắt bớt bài khác trước khi bật bài mới.`,
+      });
+      return;
+    }
+
+    setTogglingKey(`custom-${review.id}`);
+    setFeedback(null);
+    try {
+      const res = await reviewService.updateCustomReviewVisibility(review.id, nextPublic);
+      setFeedback({
+        type: 'success',
+        message: nextPublic
+          ? `Đã công khai đánh giá đơn custom lên trang chủ (${res.publicCount}/${res.maxPublicLimit}).`
+          : `Đã ẩn đánh giá đơn custom khỏi trang chủ (${res.publicCount}/${res.maxPublicLimit}).`,
+      });
+      reloadCustom();
+      reloadCustomSummary();
+      reloadSummary();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: errorText(err),
+      });
+      reloadCustom();
+      reloadCustomSummary();
+      reloadSummary();
+    } finally {
+      setTogglingKey(null);
+    }
+  };
+
+  const activeVisibility = scope === 'PRODUCT' ? visibility : customVisibility;
+  const visibilityTabs =
+    scope === 'PRODUCT'
+      ? ([
+          { key: 'ALL', label: `Tất cả (${totalCount})` },
+          { key: 'PUBLIC', label: `Công khai (${productPublicCount})` },
+          { key: 'HIDDEN', label: `Không public (${productHiddenCount})` },
+        ] as const)
+      : ([
+          { key: 'ALL', label: `Tất cả (${customTotalCount})` },
+          { key: 'PUBLIC', label: `Công khai (${customPublicCount})` },
+          { key: 'HIDDEN', label: `Không public (${customHiddenCount})` },
+        ] as const);
+
+  const renderVisibilitySwitch = ({
+    isPublic,
+    isBusy,
+    reviewerName,
+    onToggle,
+  }: {
+    isPublic: boolean;
+    isBusy: boolean;
+    reviewerName: string;
+    onToggle: () => void;
+  }) => {
+    const isBlockedByLimit = !isPublic && isAtPublicLimit;
+    return (
+      <div className="flex flex-col items-start gap-1.5">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isPublic}
+          aria-label={
+            isPublic
+              ? `Tắt công khai đánh giá của ${reviewerName}`
+              : `Bật công khai đánh giá của ${reviewerName}`
+          }
+          disabled={isBusy || isBlockedByLimit}
+          title={isBlockedByLimit ? `Đã đạt giới hạn tối đa ${maxPublicLimit} bài công khai` : undefined}
+          onClick={onToggle}
+          className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+            isPublic
+              ? 'border-primary/50 bg-primary/15 text-theme-accent hover:bg-primary/25 cursor-pointer'
+              : isBlockedByLimit
+                ? 'border-border bg-surface-inset/50 text-theme-muted opacity-50 cursor-not-allowed'
+                : 'border-border bg-surface-inset text-theme-copy hover:border-slate-500 hover:text-theme-ink cursor-pointer'
+          }`}
+        >
+          {isBusy ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : isPublic ? (
+            <Eye className="size-3.5" aria-hidden="true" />
+          ) : (
+            <EyeOff className="size-3.5" aria-hidden="true" />
+          )}
+          <span>{isPublic ? 'Public' : 'Không public'}</span>
+          <span
+            aria-hidden="true"
+            className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+              isPublic ? 'bg-primary' : 'bg-slate-600'
+            }`}
+          >
+            <span
+              className={`inline-block size-3 transform rounded-full bg-slate-950 transition-transform ${
+                isPublic ? 'translate-x-3.5' : 'translate-x-0.5'
+              }`}
+            />
+          </span>
+        </button>
+        {isBlockedByLimit && (
+          <span className="text-[11px] leading-tight text-amber-400 app-light:text-amber-700">
+            Đã đủ {maxPublicLimit}/{maxPublicLimit} bài public
+          </span>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -110,7 +238,7 @@ export default function AdminReviewsPage() {
           >
             <Eye className="size-4" aria-hidden="true" />
             <span>
-              Đang công khai: {publicCount} / {maxPublicLimit}
+              Đang công khai trang chủ: {totalPublicCount} / {maxPublicLimit}
               {isAtPublicLimit ? ' (Đã đạt tối đa)' : ''}
             </span>
           </div>
@@ -178,7 +306,7 @@ export default function AdminReviewsPage() {
           </div>
           {scope === 'CUSTOM' && (
             <p className="text-xs text-theme-muted">
-              Đánh giá đơn in custom 3D được lưu tách biệt để không ảnh hưởng sao sản phẩm trang chủ.
+              Có thể chọn hiển thị trang chủ (không làm lệch điểm sao trung bình của sản phẩm trên sàn).
             </p>
           )}
         </div>
@@ -202,34 +330,33 @@ export default function AdminReviewsPage() {
               </select>
             </div>
 
-            {scope === 'PRODUCT' && (
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái công khai">
-                {([
-                  { key: 'ALL', label: `Tất cả (${totalCount})` },
-                  { key: 'PUBLIC', label: `Công khai (${publicCount}/${maxPublicLimit})` },
-                  { key: 'HIDDEN', label: `Không public (${hiddenCount})` },
-                ] as const).map(tab => {
-                  const active = visibility === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => {
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái công khai">
+              {visibilityTabs.map(tab => {
+                const active = activeVisibility === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      if (scope === 'PRODUCT') {
                         setVisibility(tab.key);
                         setPage(0);
-                      }}
-                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
-                        active
-                          ? 'border-primary bg-primary/15 text-theme-accent'
-                          : 'border-border bg-surface-inset text-theme-copy hover:border-slate-500 hover:text-theme-ink'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                      } else {
+                        setCustomVisibility(tab.key);
+                        setCustomPage(0);
+                      }
+                    }}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
+                      active
+                        ? 'border-primary bg-primary/15 text-theme-accent'
+                        : 'border-border bg-surface-inset text-theme-copy hover:border-slate-500 hover:text-theme-ink'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <p aria-live="polite" className="pb-1 text-sm tabular-nums text-theme-muted">
@@ -242,129 +369,90 @@ export default function AdminReviewsPage() {
         {scope === 'PRODUCT' ? (
           <>
             {reviews.length > 0 ? (
-          <>
-            <div aria-hidden="true" className={`hidden gap-4 border-b border-border bg-surface-inset/50 px-5 py-3 text-xs font-semibold text-theme-muted md:grid ${reviewColumns}`}>
-              <span>Khách hàng</span>
-              <span>Sản phẩm và đơn hàng</span>
-              <span>Đánh giá</span>
-              <span>Ảnh đính kèm</span>
-              <span>Hiển thị trang chủ</span>
-            </div>
-            <ul aria-label="Các đánh giá" className="divide-y divide-border">
-              {reviews.map(review => {
-                const reviewerName = review.reviewerName?.trim() || 'Khách hàng';
-                const photos = [...new Set(review.imageUrls.filter(url => /^https?:\/\//i.test(url)))];
-                const isPublic = Boolean(review.isPublic);
-                const isBusy = togglingId === review.id;
-                const isBlockedByLimit = !isPublic && isAtPublicLimit;
+              <>
+                <div aria-hidden="true" className={`hidden gap-4 border-b border-border bg-surface-inset/50 px-5 py-3 text-xs font-semibold text-theme-muted md:grid ${reviewColumns}`}>
+                  <span>Khách hàng</span>
+                  <span>Sản phẩm và đơn hàng</span>
+                  <span>Đánh giá</span>
+                  <span>Ảnh đính kèm</span>
+                  <span>Hiển thị trang chủ</span>
+                </div>
+                <ul aria-label="Các đánh giá" className="divide-y divide-border">
+                  {reviews.map(review => {
+                    const reviewerName = review.reviewerName?.trim() || 'Khách hàng';
+                    const photos = [...new Set(review.imageUrls.filter(url => /^https?:\/\//i.test(url)))];
+                    const isPublic = Boolean(review.isPublic);
+                    const isBusy = togglingKey === `product-${review.id}`;
 
-                return (
-                  <li key={review.id} className={`grid items-start gap-3 px-4 py-4 sm:px-5 md:gap-4 ${reviewColumns}`}>
-                    <div className="min-w-0 space-y-1">
-                      <p className="break-words text-sm font-semibold text-theme-ink">{reviewerName}</p>
-                      <time dateTime={review.createdAt} className="block text-xs tabular-nums text-theme-muted">{formatDateTime(review.createdAt)}</time>
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <p className="break-words text-sm text-theme-copy">{review.productTitle}</p>
-                      <Link
-                        to={`/admin/orders/${review.orderId}`}
-                        className="inline-block rounded-sm text-xs font-semibold text-theme-accent underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:decoration-current"
-                      >
-                        Đơn #{review.orderId.slice(0, 8)}
-                      </Link>
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <p className="flex items-center gap-1.5 text-sm font-semibold text-theme-ink">
-                        <Star aria-hidden="true" className="size-4 fill-current text-amber-400 app-light:text-amber-700" />
-                        {review.rating} sao
-                      </p>
-                      <p className="whitespace-pre-line break-words text-sm leading-relaxed text-theme-copy">
-                        {review.comment?.trim() || 'Không có nhận xét.'}
-                      </p>
-                    </div>
-                    {photos.length > 0 ? (
-                      <button
-                        type="button"
-                        aria-label={`Xem ${photos.length} ảnh đánh giá của ${reviewerName}`}
-                        onClick={() => setGallery({ ...review, reviewerName, imageUrls: photos })}
-                        className="inline-flex w-fit cursor-zoom-in items-center gap-2 rounded-lg border border-border p-1 pr-2 text-xs font-semibold text-theme-copy hover:bg-surface-raised"
-                      >
-                        <ReviewPhoto key={photos[0]} src={photos[0]} alt="" className="size-9 rounded object-cover" />
-                        {photos.length} ảnh
-                      </button>
-                    ) : (
-                      <p className="text-xs text-theme-muted">Không có ảnh</p>
-                    )}
-                    <div className="flex flex-col items-start gap-1.5">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={isPublic}
-                        aria-label={isPublic ? `Tắt công khai đánh giá của ${reviewerName}` : `Bật công khai đánh giá của ${reviewerName}`}
-                        disabled={isBusy || isBlockedByLimit}
-                        title={isBlockedByLimit ? `Đã đạt giới hạn tối đa ${maxPublicLimit} bài công khai` : undefined}
-                        onClick={() => handleToggleVisibility(review)}
-                        className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                          isPublic
-                            ? 'border-primary/50 bg-primary/15 text-theme-accent hover:bg-primary/25 cursor-pointer'
-                            : isBlockedByLimit
-                              ? 'border-border bg-surface-inset/50 text-theme-muted opacity-50 cursor-not-allowed'
-                              : 'border-border bg-surface-inset text-theme-copy hover:border-slate-500 hover:text-theme-ink cursor-pointer'
-                        }`}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                        ) : isPublic ? (
-                          <Eye className="size-3.5" aria-hidden="true" />
+                    return (
+                      <li key={review.id} className={`grid items-start gap-3 px-4 py-4 sm:px-5 md:gap-4 ${reviewColumns}`}>
+                        <div className="min-w-0 space-y-1">
+                          <p className="break-words text-sm font-semibold text-theme-ink">{reviewerName}</p>
+                          <time dateTime={review.createdAt} className="block text-xs tabular-nums text-theme-muted">{formatDateTime(review.createdAt)}</time>
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <p className="break-words text-sm text-theme-copy">{review.productTitle}</p>
+                          <Link
+                            to={`/admin/orders/${review.orderId}`}
+                            className="inline-block rounded-sm text-xs font-semibold text-theme-accent underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:decoration-current"
+                          >
+                            Đơn #{review.orderId.slice(0, 8)}
+                          </Link>
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <p className="flex items-center gap-1.5 text-sm font-semibold text-theme-ink">
+                            <Star aria-hidden="true" className="size-4 fill-current text-amber-400 app-light:text-amber-700" />
+                            {review.rating} sao
+                          </p>
+                          <p className="whitespace-pre-line break-words text-sm leading-relaxed text-theme-copy">
+                            {review.comment?.trim() || 'Không có nhận xét.'}
+                          </p>
+                        </div>
+                        {photos.length > 0 ? (
+                          <button
+                            type="button"
+                            aria-label={`Xem ${photos.length} ảnh đánh giá của ${reviewerName}`}
+                            onClick={() => setGallery({ ...review, reviewerName, imageUrls: photos })}
+                            className="inline-flex w-fit cursor-zoom-in items-center gap-2 rounded-lg border border-border p-1 pr-2 text-xs font-semibold text-theme-copy hover:bg-surface-raised"
+                          >
+                            <ReviewPhoto key={photos[0]} src={photos[0]} alt="" className="size-9 rounded object-cover" />
+                            {photos.length} ảnh
+                          </button>
                         ) : (
-                          <EyeOff className="size-3.5" aria-hidden="true" />
+                          <p className="text-xs text-theme-muted">Không có ảnh</p>
                         )}
-                        <span>{isPublic ? 'Public' : 'Không public'}</span>
-                        <span
-                          aria-hidden="true"
-                          className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                            isPublic ? 'bg-primary' : 'bg-slate-600'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block size-3 transform rounded-full bg-slate-950 transition-transform ${
-                              isPublic ? 'translate-x-3.5' : 'translate-x-0.5'
-                            }`}
-                          />
-                        </span>
-                      </button>
-                      {isBlockedByLimit && (
-                        <span className="text-[11px] leading-tight text-amber-400 app-light:text-amber-700">
-                          Đã đủ {maxPublicLimit}/{maxPublicLimit} bài public
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        ) : (
-          <div className="p-4 sm:p-5">
-            <RemoteState
-              loading={loading}
-              error={error ? 'Chưa tải được danh sách đánh giá.' : ''}
-              empty={!loading && !error}
-              retry={reload}
-              emptyMessage={
-                visibility === 'PUBLIC'
-                  ? 'Chưa có đánh giá nào được bật công khai.'
-                  : rating
-                    ? `Chưa có đánh giá ${rating} sao phù hợp.`
-                    : 'Chưa có đánh giá từ khách hàng.'
-              }
-            />
-          </div>
-        )}
+                        {renderVisibilitySwitch({
+                          isPublic,
+                          isBusy,
+                          reviewerName,
+                          onToggle: () => void handleToggleVisibility(review),
+                        })}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <div className="p-4 sm:p-5">
+                <RemoteState
+                  loading={loading}
+                  error={error ? 'Chưa tải được danh sách đánh giá.' : ''}
+                  empty={!loading && !error}
+                  retry={reload}
+                  emptyMessage={
+                    visibility === 'PUBLIC'
+                      ? 'Chưa có đánh giá nào được bật công khai.'
+                      : rating
+                        ? `Chưa có đánh giá ${rating} sao phù hợp.`
+                        : 'Chưa có đánh giá từ khách hàng.'
+                  }
+                />
+              </div>
+            )}
 
-        {(page > 0 || totalPages > 1) && (
-          <Pagination className="px-4 pb-4 sm:px-5" page={page} totalPages={totalPages} loading={loading} onPageChange={setPage} />
-        )}
+            {(page > 0 || totalPages > 1) && (
+              <Pagination className="px-4 pb-4 sm:px-5" page={page} totalPages={totalPages} loading={loading} onPageChange={setPage} />
+            )}
           </>
         ) : (
           <>
@@ -375,7 +463,7 @@ export default function AdminReviewsPage() {
                   <span>Thiết kế &amp; đơn hàng</span>
                   <span>Đánh giá</span>
                   <span>Ảnh đính kèm</span>
-                  <span>Phạm vi</span>
+                  <span>Hiển thị trang chủ</span>
                 </div>
                 <ul aria-label="Các đánh giá đơn custom 3D" className="divide-y divide-border">
                   {customReviews.map(review => {
@@ -384,6 +472,8 @@ export default function AdminReviewsPage() {
                     const designTitle = review.rulerModel?.trim() || 'Đơn in 3D Custom';
                     const targetOrderId = review.checkoutOrderId || review.customOrderId;
                     const targetKind = review.checkoutOrderId ? 'CHECKOUT' : 'CUSTOM';
+                    const isPublic = Boolean(review.isPublic);
+                    const isBusy = togglingKey === `custom-${review.id}`;
 
                     return (
                       <li key={review.id} className={`grid items-start gap-3 px-4 py-4 sm:px-5 md:gap-4 ${reviewColumns}`}>
@@ -439,13 +529,12 @@ export default function AdminReviewsPage() {
                         ) : (
                           <p className="text-xs text-theme-muted">Không có ảnh</p>
                         )}
-                        <div className="flex flex-col items-start gap-1">
-                          <span className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface-inset px-3 py-1.5 text-xs font-semibold text-theme-copy">
-                            <Printer className="size-3.5 text-theme-accent" aria-hidden="true" />
-                            Đơn Custom 3D
-                          </span>
-                          <span className="text-[11px] text-theme-muted">Không tính vào sao sàn</span>
-                        </div>
+                        {renderVisibilitySwitch({
+                          isPublic,
+                          isBusy,
+                          reviewerName,
+                          onToggle: () => void handleToggleCustomVisibility(review),
+                        })}
                       </li>
                     );
                   })}
@@ -459,9 +548,11 @@ export default function AdminReviewsPage() {
                   empty={!customLoading && !customError}
                   retry={reloadCustom}
                   emptyMessage={
-                    rating
-                      ? `Chưa có đánh giá đơn in custom ${rating} sao nào.`
-                      : 'Chưa có đánh giá nào cho đơn in Custom 3D.'
+                    customVisibility === 'PUBLIC'
+                      ? 'Chưa có đánh giá đơn custom nào được bật công khai.'
+                      : rating
+                        ? `Chưa có đánh giá đơn in custom ${rating} sao nào.`
+                        : 'Chưa có đánh giá nào cho đơn in Custom 3D.'
                   }
                 />
               </div>
