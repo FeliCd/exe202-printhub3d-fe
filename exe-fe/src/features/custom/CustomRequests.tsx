@@ -1151,10 +1151,11 @@ export function CustomRequests({ admin = false, translate: tr = text => text }: 
                           type="button"
                           disabled={action.busy}
                           onClick={() => setCancelModalOrderId(c.id)}
-                          className="px-3.5 py-3 rounded-xl border border-white/10 hover:border-rose-500/60 bg-[#040508] text-slate-400 hover:text-rose-300 transition text-xs whitespace-nowrap shrink-0 cursor-pointer"
-                          title={tr("Hủy yêu cầu")}
+                          className="px-4 py-3 rounded-xl border border-rose-500/40 hover:border-rose-500/70 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 app-light:text-rose-700 font-bold transition flex items-center justify-center gap-1.5 text-xs whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                          title={tr("Không đồng ý báo giá và hủy yêu cầu")}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <XCircle className="w-4 h-4" />
+                          <span>{tr("Không đồng ý báo giá")}</span>
                         </button>
                       </div>
                     )}
@@ -1203,15 +1204,28 @@ export function CustomRequests({ admin = false, translate: tr = text => text }: 
                       </div>
 
                       {!admin && (
-                        <button
-                          type="button"
-                          disabled={action.busy}
-                          onClick={() => void action.run(() => payOrder(c.id, 'CUSTOM_ORDER'))}
-                          className="px-6 py-2.5 rounded-xl bg-[#39FF14] text-slate-950 font-black hover:brightness-110 active:scale-[0.98] transition flex items-center justify-center gap-2 text-xs uppercase tracking-tight shadow-lg shadow-[#39FF14]/25 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-                        >
-                          <CreditCard className="w-4 h-4" />
-                          <span>{tr("Thanh toán ngay")}</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={action.busy}
+                            onClick={() => void action.run(() => payOrder(c.id, 'CUSTOM_ORDER'))}
+                            className="px-6 py-2.5 rounded-xl bg-[#39FF14] text-slate-950 font-black hover:brightness-110 active:scale-[0.98] transition flex items-center justify-center gap-2 text-xs uppercase tracking-tight shadow-lg shadow-[#39FF14]/25 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                          >
+                            <CreditCard className="w-4 h-4" />
+                            <span>{tr("Thanh toán ngay")}</span>
+                          </button>
+                          {c.paymentStatus !== 'SUCCESS' && (
+                            <button
+                              type="button"
+                              disabled={action.busy}
+                              onClick={() => setCancelModalOrderId(c.id)}
+                              className="px-3.5 py-2.5 rounded-xl border border-rose-500/40 hover:border-rose-500/70 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 app-light:text-rose-700 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                            >
+                              <XCircle className="w-4 h-4" />
+                              <span>{tr("Hủy đơn")}</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   );

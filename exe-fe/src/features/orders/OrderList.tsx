@@ -901,6 +901,29 @@ function BuyerOrderList({ history = false }: { history?: boolean }) {
                         <span>Xem chi tiết đơn</span>
                       </Link>
                     )}
+                    {!admin && o.status === 'PENDING' && o.paymentStatus !== 'SUCCESS' && (
+                      <>
+                        {o.paymentMethod === 'PAYOS' && (
+                          <button
+                            type="button"
+                            disabled={action.busy}
+                            onClick={() => void action.run(() => payOrder(o.id, 'ORDER'))}
+                            className="whitespace-nowrap shrink-0 px-4 py-2 rounded-xl bg-[#39FF14] text-slate-950 font-black hover:brightness-110 transition flex items-center gap-1.5 text-xs uppercase cursor-pointer disabled:opacity-50"
+                          >
+                            <CreditCard className="w-4 h-4" />
+                            <span>Thanh toán ngay PayOS</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={action.busy}
+                          onClick={() => void action.run(() => send(`/orders/${o.id}/status`, { status: 'CANCELLED' }, 'put'))}
+                          className="whitespace-nowrap shrink-0 px-3.5 py-2 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 app-light:border-rose-300 app-light:bg-rose-50 app-light:text-rose-700 font-bold text-xs hover:bg-rose-500/20 transition cursor-pointer disabled:opacity-50"
+                        >
+                          Hủy đơn hàng
+                        </button>
+                      </>
+                    )}
                     {!admin && (o.status === 'EXPIRED' || o.status === 'CANCELLED') && (
                       <Link
                         to="/catalog"

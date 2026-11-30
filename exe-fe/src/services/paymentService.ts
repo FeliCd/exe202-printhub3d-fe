@@ -16,6 +16,7 @@ export interface VerifyPaymentResponse {
   orderCode: string;
   status: string;
   amount: number;
+  orderId?: string;
   targetType?: 'ORDER' | 'CUSTOM_ORDER' | 'CHECKOUT_ORDER' | 'SUBSCRIPTION_PURCHASE';
   planName?: string;
 }

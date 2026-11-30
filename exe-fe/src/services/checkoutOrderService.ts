@@ -89,6 +89,11 @@ export const checkoutOrderService = {
       : { paymentMethod: 'PAYOS', ...payload };
     return send<CheckoutOrderDTO>(`/checkout-orders/${encodeURIComponent(id)}/confirm`, body);
   },
+  cancelCheckoutOrder: (id: string, cancelReason?: string) =>
+    send<CheckoutOrderDTO>(
+      `/checkout-orders/${encodeURIComponent(id)}/cancel`,
+      cancelReason ? { cancelReason } : {},
+    ),
 
   // Admin endpoints
   getAdminCheckoutOrders: (params?: { orderType?: string; status?: string; q?: string }) => {

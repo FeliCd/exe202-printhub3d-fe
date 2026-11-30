@@ -135,6 +135,8 @@ export default function CheckoutOrderDetailCard({
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelError, setCancelError] = useState('');
+  const [buyerCancelOpen, setBuyerCancelOpen] = useState(false);
+  const [buyerCancelError, setBuyerCancelError] = useState('');
   const [reviewTarget, setReviewTarget] = useState<{
     orderItem?: ReviewTargetItem;
     customOrder?: ReviewCustomTarget;
@@ -1087,6 +1089,30 @@ export default function CheckoutOrderDetailCard({
             </button>
           )}
 
+          {!admin &&
+            ['PENDING_QUOTE', 'QUOTED', 'CONFIRMED', 'PENDING', 'PROCESSING'].includes((co.status || '').toUpperCase()) &&
+            (co.paymentStatus || '').toUpperCase() !== 'SUCCESS' &&
+            checkoutDisplay(co).label !== 'Đã hủy' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setBuyerCancelError('');
+                  setBuyerCancelOpen(true);
+                }}
+                className="px-4 py-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400 app-light:border-rose-300 app-light:bg-rose-50 app-light:text-rose-700 text-xs font-bold hover:bg-rose-500/20 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>
+                  {co.readyForConfirm || (co.status || '').toUpperCase() === 'QUOTED'
+                    ? 'Không đồng ý báo giá'
+                    : (co.status || '').toUpperCase() === 'PENDING_QUOTE'
+                      ? 'Hủy yêu cầu báo giá'
+                      : 'Hủy đơn hàng'}
+                </span>
+              </button>
+            )}
+
           {admin && forwardAct && (
             <button
               type="button"
@@ -1132,6 +1158,7 @@ export default function CheckoutOrderDetailCard({
 
       <CancelCustomOrderModal
         open={cancelModalOpen}
+        mode="admin"
         orderId={co.id}
         orderLabel={co.recipientName || co.buyerName || 'Đơn hàng gộp'}
         submitting={busy}
@@ -1153,6 +1180,32 @@ export default function CheckoutOrderDetailCard({
             setCancelModalOpen(false);
           } catch (err) {
             setCancelError(getApiErrorMessage(err, 'Không thể hủy đơn hàng lúc này.'));
+          }
+        }}
+      />
+
+      <CancelCustomOrderModal
+        open={buyerCancelOpen}
+        mode={
+          co.readyForConfirm || (co.status || '').toUpperCase() === 'QUOTED'
+            ? 'buyer-decline-quote'
+            : 'buyer-cancel'
+        }
+        orderId={co.id}
+        orderLabel={checkoutDisplay(co).label}
+        submitting={busy}
+        error={buyerCancelError}
+        onClose={() => {
+          setBuyerCancelError('');
+          setBuyerCancelOpen(false);
+        }}
+        onConfirm={async (reason) => {
+          setBuyerCancelError('');
+          try {
+            await onRunAction(() => checkoutOrderService.cancelCheckoutOrder(co.id, reason));
+            setBuyerCancelOpen(false);
+          } catch (err) {
+            setBuyerCancelError(getApiErrorMessage(err, 'Không thể hủy đơn hàng lúc này.'));
           }
         }}
       />

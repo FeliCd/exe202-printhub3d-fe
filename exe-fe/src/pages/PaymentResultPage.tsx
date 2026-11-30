@@ -17,8 +17,18 @@ export default function PaymentResultPage() {
   );
   const status = remote.data?.status;
   const isSubscription = remote.data?.targetType === 'SUBSCRIPTION_PURCHASE' || params.get('type') === 'SUBSCRIPTION_PURCHASE';
+  const targetOrderId = remote.data?.orderId;
+  const specificOrderLink = !targetOrderId
+    ? null
+    : remote.data?.targetType === 'CHECKOUT_ORDER'
+      ? `/orders/${encodeURIComponent(`checkout:${targetOrderId}`)}`
+      : remote.data?.targetType === 'CUSTOM_ORDER'
+        ? `/quotations/${encodeURIComponent(targetOrderId)}`
+        : remote.data?.targetType === 'ORDER'
+          ? `/orders/${encodeURIComponent(`product:${targetOrderId}`)}`
+          : null;
   const returnTo = isSubscription ? '/subscriptions' : '/cart';
-  const ordersLink = isSubscription ? '/subscriptions' : '/orders';
+  const ordersLink = isSubscription ? '/subscriptions' : (specificOrderLink || '/orders');
   const ordersLabel = isSubscription ? 'Xem gói hội viên' : 'Theo dõi đơn hàng';
 
   useEffect(() => {
@@ -61,11 +71,13 @@ export default function PaymentResultPage() {
     </>;
   } else if (cancelled || leftCheckout) {
     Icon = CircleX;
-    title = cancelled ? 'Đã hủy thanh toán' : 'Đã thoát thanh toán';
-    description = cancelled ? 'Bạn có thể mở lại đơn hàng để xem các lựa chọn tiếp theo.' : 'PrintHub chưa có mã giao dịch để xác minh kết quả.';
+    title = cancelled ? 'Đã hủy phiên thanh toán' : 'Đã thoát thanh toán';
+    description = isSubscription
+      ? 'Giao dịch mua gói hội viên đã được hủy. Bạn có thể chọn mua lại bất cứ lúc nào.'
+      : 'Phiên quét mã QR đã đóng, nhưng đơn hàng và báo giá của bạn vẫn được giữ nguyên. Mở lại đơn hàng để thanh toán lại hoặc hủy đơn.';
     actions = <>
-      <Link className={button} to={ordersLink}>{isSubscription ? ordersLabel : 'Mở đơn hàng'}</Link>
-      {!isSubscription && <Link className={secondary} to="/cart">Về giỏ hàng</Link>}
+      <Link className={button} to={ordersLink}>{isSubscription ? ordersLabel : 'Mở lại đơn hàng'}</Link>
+      {!isSubscription && <Link className={secondary} to="/orders">Danh sách đơn hàng</Link>}
     </>;
   } else if (!isAuthenticated) {
     Icon = ShieldCheck;
