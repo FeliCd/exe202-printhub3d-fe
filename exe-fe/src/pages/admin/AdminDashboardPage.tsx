@@ -46,18 +46,37 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
-    fetchDashboard();
+    let cancelled = false;
+    adminService
+      .getAdminDashboard()
+      .then((res) => {
+        if (!cancelled && res) {
+          setData(res);
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn('Backend chưa sẵn sàng hoặc rỗng, dùng dữ liệu khởi tạo:', err);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+          const now = new Date();
+          setLastUpdated(now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Values calculated with clean zero fallbacks (no fake mock numbers)
   const totalRev = data?.totalRevenue ?? data?.paidAmount ?? 0;
   const activeOrdersCount = data?.activePrintingOrders ?? 0;
   const completedOrders = data?.completedCount ?? 0;
-  const totalOrders = data?.orderCount ?? 0;
-  const deliveryPct = totalOrders > 0 ? Math.round((completedOrders / totalOrders) * 100) : 0;
+  const completedMarketplace = data?.completedMarketplaceCount;
+  const completedCustom = data?.completedCustomCount;
   const disputesCount = data?.pendingDisputesCount ?? 0;
   const usersCount = data?.totalUsersCount ?? 0;
-  const customCount = data?.customCount ?? 0;
   const customRequested = data?.customRequestedCount ?? 0;
   const customQuoted = data?.customQuotedCount ?? 0;
   const customInProduction = data?.customInProductionCount ?? 0;
@@ -132,29 +151,28 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        {/* Metric 3: Đã giao / Tổng đơn */}
+        {/* Metric 3: Tổng đơn hoàn tất */}
         <div className="p-4 sm:p-5 lg:p-6 transition-all hover:bg-[#11141e]/50 hover:border-[#39FF14]/30 min-w-0">
           <div className="flex items-center justify-between">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 font-mono">
-              HOÀN TẤT / TỔNG ĐƠN
+              ĐƠN ĐÃ HOÀN TẤT
             </p>
-            <span className="text-xs font-mono font-bold text-[#39FF14]">{deliveryPct}%</span>
+            <CheckCircle2 className="w-4 h-4 text-[#39FF14] shrink-0" />
           </div>
           <p className="mt-2 font-mono text-2xl sm:text-3xl font-black leading-none tracking-tight text-white break-words">
-            {completedOrders}{' '}
-            <span className="text-base font-normal text-slate-400 font-mono">/ {totalOrders}</span>
+            {completedOrders} <span className="text-base font-normal text-slate-400 font-mono">đơn</span>
           </p>
-          <div className="mt-3 flex items-center gap-2 min-w-0">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#040508] border border-[#1e2433] min-w-0">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#00e5ff] to-[#39FF14] ring-2 ring-[#39FF14]/40 transition-all duration-500"
-                style={{ width: `${Math.max(deliveryPct, totalOrders > 0 ? 5 : 0)}%` }}
-              />
-            </div>
-            <span className="text-[11px] font-mono font-semibold text-[#ff9100] shrink-0">
-              +{customCount} custom
-            </span>
-          </div>
+          <p className="mt-2.5 text-xs text-slate-400 truncate font-mono">
+            {completedMarketplace != null && completedCustom != null ? (
+              <span>
+                <span className="text-slate-300">{completedMarketplace} đơn sàn</span>
+                {' • '}
+                <span className="text-[#39FF14] font-semibold">{completedCustom} đơn custom</span>
+              </span>
+            ) : (
+              <span>Đã bàn giao thành công</span>
+            )}
+          </p>
         </div>
 
         {/* Metric 4: Tranh chấp & Người dùng */}

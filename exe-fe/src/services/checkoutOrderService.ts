@@ -66,6 +66,9 @@ export interface CheckoutOrderDTO {
   pricingBreakdown?: PricingBreakdownDTO | null;
   estimatedRewardPoints?: number | null;
   rewardStatus?: string | null;
+  requoteNote?: string | null;
+  requoteRequestedAt?: string | null;
+  requoteCount?: number | null;
 }
 
 export interface ConfirmCheckoutOrderPayload {
@@ -93,6 +96,11 @@ export const checkoutOrderService = {
     send<CheckoutOrderDTO>(
       `/checkout-orders/${encodeURIComponent(id)}/cancel`,
       cancelReason ? { cancelReason } : {},
+    ),
+  requestRequote: (id: string, note: string) =>
+    send<CheckoutOrderDTO>(
+      `/checkout-orders/${encodeURIComponent(id)}/requote`,
+      { note },
     ),
 
   // Admin endpoints

@@ -42,6 +42,9 @@ export interface CustomDTO {
   canReview?: boolean;
   canEditReview?: boolean;
   review?: CustomOrderReviewDTO | null;
+  requoteNote?: string | null;
+  requoteRequestedAt?: string | null;
+  requoteCount?: number | null;
 }
 
 export interface CustomOrderCreateRequest {
@@ -78,6 +81,8 @@ export const quotationService = {
     paymentMethod: string = 'PAYOS',
     options?: { quoteVersion?: number; expectedTotalPayable?: number }
   ) => send<CustomDTO>(`/custom-orders/${id}/status`, { status: 'ACCEPTED', paymentMethod, ...options }, 'put'),
+  requestRequote: (id: string, note: string) =>
+    send<CustomDTO>(`/custom-orders/${encodeURIComponent(id)}/requote`, { note }),
 
   // Admin endpoints
   getAllCustomOrders: () => read<CustomDTO[]>('/admin/custom-orders'),

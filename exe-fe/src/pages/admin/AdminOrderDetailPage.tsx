@@ -69,6 +69,9 @@ interface CustomOrderAdminDetail {
   cancelledByRole?: string;
   cancelledAt?: string;
   review?: CustomOrderReviewDTO | null;
+  requoteNote?: string | null;
+  requoteRequestedAt?: string | null;
+  requoteCount?: number | null;
 }
 
 const STEPS = [
@@ -924,6 +927,29 @@ export default function AdminOrderDetailPage() {
       )}
 
       {/* Báo giá cho đơn in custom lẻ */}
+      {orderType === 'CUSTOM' && customOrder?.requoteNote && (customOrder.status || '').toUpperCase() !== 'CANCELLED' && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 app-light:border-amber-300 app-light:bg-amber-50 p-4 space-y-1.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-amber-300 app-light:text-amber-800">
+            <span className="inline-flex items-center gap-2">
+              <RotateCcw className="w-4 h-4 text-amber-400 app-light:text-amber-600 shrink-0" />
+              <span>
+                {(customOrder.status || '').toUpperCase() === 'REQUESTED'
+                  ? `Khách hàng yêu cầu báo giá lại${customOrder.requoteCount && customOrder.requoteCount > 1 ? ` (Lần ${customOrder.requoteCount})` : ''}`
+                  : 'Lịch sử thương lượng báo giá từ khách hàng'}
+              </span>
+            </span>
+            {customOrder.requoteRequestedAt && (
+              <span className="text-[11px] font-mono text-amber-300/80 app-light:text-amber-700">
+                {formatDateTime(customOrder.requoteRequestedAt)}
+              </span>
+            )}
+          </div>
+          <p className="text-amber-100 app-light:text-amber-900 pl-6 leading-relaxed">
+            Ghi chú từ khách: <span className="font-semibold">“{customOrder.requoteNote}”</span>
+          </p>
+        </div>
+      )}
+
       {orderType === 'CUSTOM' &&
         customOrder &&
         ['REQUESTED', 'QUOTED'].includes((customOrder.status || '').toUpperCase()) && (

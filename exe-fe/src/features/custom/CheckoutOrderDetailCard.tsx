@@ -14,6 +14,7 @@ import {
   Phone,
   Printer,
   QrCode,
+  RefreshCw,
   Ruler,
   ShieldCheck,
   Sparkles,
@@ -33,6 +34,7 @@ import { getApiErrorMessage } from '../../utils/apiError';
 import RulerSpecsViewer from '../../components/RulerSpecsViewer';
 import Modal from '../../components/Modal';
 import CancelCustomOrderModal from './CancelCustomOrderModal';
+import RequestRequoteModal from './RequestRequoteModal';
 import ReviewModal, { type ReviewCustomTarget, type ReviewTargetItem } from '../reviews/ReviewModal';
 import { Modal3DViewer } from '../ruler-studio/Modal3DViewer';
 import type { Design } from '../ruler-studio/model';
@@ -137,6 +139,8 @@ export default function CheckoutOrderDetailCard({
   const [cancelError, setCancelError] = useState('');
   const [buyerCancelOpen, setBuyerCancelOpen] = useState(false);
   const [buyerCancelError, setBuyerCancelError] = useState('');
+  const [requoteModalOpen, setRequoteModalOpen] = useState(false);
+  const [requoteError, setRequoteError] = useState('');
   const [reviewTarget, setReviewTarget] = useState<{
     orderItem?: ReviewTargetItem;
     customOrder?: ReviewCustomTarget;
@@ -449,6 +453,37 @@ export default function CheckoutOrderDetailCard({
           {co.cancelledAt && (
             <p className="text-[11px] font-mono text-rose-300 app-light:text-rose-700 pl-6">
               Thời điểm hủy: {formatDateTime(co.cancelledAt)}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Re-quote Negotiation Banner */}
+      {co.requoteNote && (co.status || '').toUpperCase() !== 'CANCELLED' && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 app-light:border-amber-300 app-light:bg-amber-50 p-4 space-y-1.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-amber-300 app-light:text-amber-800">
+            <span className="inline-flex items-center gap-2">
+              <RefreshCw className={`w-4 h-4 text-amber-400 app-light:text-amber-600 shrink-0 ${(co.status || '').toUpperCase() === 'PENDING_QUOTE' ? 'animate-spin' : ''}`} />
+              <span>
+                {(co.status || '').toUpperCase() === 'PENDING_QUOTE'
+                  ? admin
+                    ? `Khách hàng yêu cầu báo giá lại${co.requoteCount && co.requoteCount > 1 ? ` (Lần ${co.requoteCount})` : ''}`
+                    : 'Đã gửi yêu cầu báo giá lại — Đang chờ xưởng cập nhật giá mới'
+                  : 'Lịch sử thương lượng báo giá từ khách hàng (Xưởng đã cập nhật giá mới)'}
+              </span>
+            </span>
+            {co.requoteRequestedAt && (
+              <span className="text-[11px] font-mono text-amber-300/80 app-light:text-amber-700">
+                {formatDateTime(co.requoteRequestedAt)}
+              </span>
+            )}
+          </div>
+          <p className="text-amber-100 app-light:text-amber-900 pl-6 leading-relaxed">
+            Ghi chú từ khách: <span className="font-semibold">“{co.requoteNote}”</span>
+          </p>
+          {admin && (co.status || '').toUpperCase() === 'PENDING_QUOTE' && (
+            <p className="text-[11px] font-mono text-amber-300/90 app-light:text-amber-700 pl-6">
+              Đơn giá cũ vẫn được giữ sẵn trong ô nhập bên dưới — vui lòng điều chỉnh và bấm &ldquo;Gửi báo giá toàn đơn&rdquo;.
             </p>
           )}
         </div>
@@ -1090,6 +1125,25 @@ export default function CheckoutOrderDetailCard({
           )}
 
           {!admin &&
+            activeItems.length > 0 &&
+            (co.readyForConfirm || ['QUOTED', 'CONFIRMED'].includes((co.status || '').toUpperCase())) &&
+            (co.paymentStatus || '').toUpperCase() !== 'SUCCESS' &&
+            checkoutDisplay(co).label !== 'Đã hủy' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setRequoteError('');
+                  setRequoteModalOpen(true);
+                }}
+                className="px-4 py-2.5 rounded-xl border border-amber-500/45 bg-amber-500/15 text-amber-300 app-light:border-amber-400 app-light:bg-amber-50 app-light:text-amber-800 text-xs font-bold hover:bg-amber-500/25 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Yêu cầu báo giá lại</span>
+              </button>
+            )}
+
+          {!admin &&
             ['PENDING_QUOTE', 'QUOTED', 'CONFIRMED', 'PENDING', 'PROCESSING'].includes((co.status || '').toUpperCase()) &&
             (co.paymentStatus || '').toUpperCase() !== 'SUCCESS' &&
             checkoutDisplay(co).label !== 'Đã hủy' && (
@@ -1206,6 +1260,27 @@ export default function CheckoutOrderDetailCard({
             setBuyerCancelOpen(false);
           } catch (err) {
             setBuyerCancelError(getApiErrorMessage(err, 'Không thể hủy đơn hàng lúc này.'));
+          }
+        }}
+      />
+
+      <RequestRequoteModal
+        open={requoteModalOpen}
+        orderId={co.id}
+        orderLabel={checkoutDisplay(co).label}
+        submitting={busy}
+        error={requoteError}
+        onClose={() => {
+          setRequoteError('');
+          setRequoteModalOpen(false);
+        }}
+        onConfirm={async (note) => {
+          setRequoteError('');
+          try {
+            await onRunAction(() => checkoutOrderService.requestRequote(co.id, note));
+            setRequoteModalOpen(false);
+          } catch (err) {
+            setRequoteError(getApiErrorMessage(err, 'Không thể gửi yêu cầu báo giá lại lúc này.'));
           }
         }}
       />

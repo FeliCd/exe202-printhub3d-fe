@@ -12,6 +12,8 @@ export interface RecentPrintJob {
 export interface AdminDashboardData {
   orderCount: number;
   completedCount: number;
+  completedMarketplaceCount?: number;
+  completedCustomCount?: number;
   paidAmount: number;
   customCount: number;
   customRequestedCount?: number;

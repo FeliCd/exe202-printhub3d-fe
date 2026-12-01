@@ -10,9 +10,11 @@ import subscriptionService, { type BenefitPreviewResponse } from '../../services
 import { Notice, RemoteState } from '../../components/DataUI';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { formatDateTime, money } from '../../utils/format';
+import { getApiErrorMessage } from '../../utils/apiError';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { CheckoutOrderDTO } from '../../services/checkoutOrderService';
 import CheckoutOrderDetailCard from './CheckoutOrderDetailCard';
+import RequestRequoteModal from './RequestRequoteModal';
 import ReviewModal, { type ReviewCustomTarget } from '../reviews/ReviewModal';
 import {
   Ruler,
@@ -339,6 +341,8 @@ export function CustomRequests({ admin = false, translate: tr = text => text }: 
   const { requestId } = useParams<{ requestId: string }>();
   const detailId = admin ? undefined : requestId;
   const [cancelModalOrderId, setCancelModalOrderId] = useState<string | null>(null);
+  const [requoteTarget, setRequoteTarget] = useState<{ id: string; label: string } | null>(null);
+  const [requoteError, setRequoteError] = useState('');
   const [codModalOrder, setCodModalOrder] = useState<{ id: string; nextStatus: string } | null>(null);
   const [quoteError, setQuoteError] = useState<Record<string, string>>({});
   const [reviewCustomTarget, setReviewCustomTarget] = useState<ReviewCustomTarget | null>(null);
@@ -351,7 +355,9 @@ export function CustomRequests({ admin = false, translate: tr = text => text }: 
 
   const next = (c: CustomDTO): string | undefined => {
     if (c.allowedActions && c.allowedActions.length > 0) {
-      const act = c.allowedActions.find(a => a !== 'CANCEL' && a !== 'QUOTE');
+      const act = c.allowedActions.find(
+        a => a !== 'CANCEL' && a !== 'QUOTE' && a !== 'ACCEPT' && a !== 'REQUEST_REQUOTE'
+      );
       if (act) {
         switch (act) {
           case 'START_PREPARATION': return 'PREPARING';
@@ -1001,6 +1007,32 @@ export function CustomRequests({ admin = false, translate: tr = text => text }: 
                 {/* C. QUOTATION & PAYMENT BANNER (DYNAMIC BY STATUS)              */}
                 {/* ------------------------------------------------------------- */}
 
+                {c.requoteNote && c.status !== 'CANCELLED' && (
+                  <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 app-light:border-amber-300 app-light:bg-amber-50 p-4 space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-amber-300 app-light:text-amber-800">
+                      <span className="inline-flex items-center gap-2">
+                        <RefreshCw className={`w-4 h-4 text-amber-400 app-light:text-amber-600 shrink-0 ${['REQUESTED', 'PENDING'].includes(c.status) ? 'animate-spin' : ''}`} />
+                        <span>
+                          {['REQUESTED', 'PENDING'].includes(c.status)
+                            ? admin
+                              ? `Khách hàng yêu cầu báo giá lại${c.requoteCount && c.requoteCount > 1 ? ` (Lần ${c.requoteCount})` : ''}`
+                              : tr('Đã gửi yêu cầu báo giá lại — Đang chờ xưởng cập nhật giá mới')
+                            : tr('Lịch sử thương lượng báo giá từ khách hàng (Xưởng đã cập nhật giá mới)')}
+                        </span>
+                      </span>
+                      {c.requoteRequestedAt && (
+                        <span className="text-[11px] font-mono text-amber-300/80 app-light:text-amber-700">
+                          {formatDateTime(c.requoteRequestedAt)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-amber-100 app-light:text-amber-900 pl-6 leading-relaxed">
+                      {tr('Ghi chú từ khách:')}{' '}
+                      <span className="font-semibold">“{c.requoteNote}”</span>
+                    </p>
+                  </div>
+                )}
+
                 {/* 1. STATUS: REQUESTED (Chờ báo giá) */}
                 {['REQUESTED', 'PENDING'].includes(c.status) && (
                   <div className="rounded-2xl border border-[#ff9100]/40 bg-gradient-to-r from-[#ff9100]/10 via-[#0a0c12] to-[#ff9100]/5 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -1150,6 +1182,20 @@ export function CustomRequests({ admin = false, translate: tr = text => text }: 
                         <button
                           type="button"
                           disabled={action.busy}
+                          onClick={() => {
+                            setRequoteError('');
+                            setRequoteTarget({ id: c.id, label: req.modelName });
+                          }}
+                          className="px-4 py-3 rounded-xl border border-amber-500/45 hover:border-amber-500/75 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 app-light:border-amber-400 app-light:bg-amber-50 app-light:text-amber-800 font-bold transition flex items-center justify-center gap-1.5 text-xs whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                          title={tr("Đề xuất điều chỉnh thông số hoặc mong muốn xưởng báo lại mức giá khác")}
+                        >
+                          <RefreshCw className="w-4 h-4" />
+                          <span>{tr("Yêu cầu báo giá lại")}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={action.busy}
                           onClick={() => setCancelModalOrderId(c.id)}
                           className="px-4 py-3 rounded-xl border border-rose-500/40 hover:border-rose-500/70 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 app-light:text-rose-700 font-bold transition flex items-center justify-center gap-1.5 text-xs whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                           title={tr("Không đồng ý báo giá và hủy yêu cầu")}
@@ -1215,15 +1261,29 @@ export function CustomRequests({ admin = false, translate: tr = text => text }: 
                             <span>{tr("Thanh toán ngay")}</span>
                           </button>
                           {c.paymentStatus !== 'SUCCESS' && (
-                            <button
-                              type="button"
-                              disabled={action.busy}
-                              onClick={() => setCancelModalOrderId(c.id)}
-                              className="px-3.5 py-2.5 rounded-xl border border-rose-500/40 hover:border-rose-500/70 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 app-light:text-rose-700 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-                            >
-                              <XCircle className="w-4 h-4" />
-                              <span>{tr("Hủy đơn")}</span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={action.busy}
+                                onClick={() => {
+                                  setRequoteError('');
+                                  setRequoteTarget({ id: c.id, label: req.modelName });
+                                }}
+                                className="px-3.5 py-2.5 rounded-xl border border-amber-500/45 hover:border-amber-500/75 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 app-light:border-amber-400 app-light:bg-amber-50 app-light:text-amber-800 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                              >
+                                <RefreshCw className="w-4 h-4" />
+                                <span>{tr("Yêu cầu báo giá lại")}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={action.busy}
+                                onClick={() => setCancelModalOrderId(c.id)}
+                                className="px-3.5 py-2.5 rounded-xl border border-rose-500/40 hover:border-rose-500/70 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 app-light:text-rose-700 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                              >
+                                <XCircle className="w-4 h-4" />
+                                <span>{tr("Hủy đơn")}</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       )}
@@ -1496,6 +1556,28 @@ export function CustomRequests({ admin = false, translate: tr = text => text }: 
           );
         })}
       </div>
+
+      <RequestRequoteModal
+        open={!!requoteTarget}
+        orderId={requoteTarget?.id}
+        orderLabel={requoteTarget?.label}
+        submitting={action.busy}
+        error={requoteError}
+        onClose={() => {
+          setRequoteError('');
+          setRequoteTarget(null);
+        }}
+        onConfirm={async (note) => {
+          if (!requoteTarget) return;
+          setRequoteError('');
+          try {
+            await action.run(() => quotationService.requestRequote(requoteTarget.id, note));
+            setRequoteTarget(null);
+          } catch (err) {
+            setRequoteError(getApiErrorMessage(err, 'Không thể gửi yêu cầu báo giá lại lúc này.'));
+          }
+        }}
+      />
 
       {/* Impeccable P4: Cancel Custom Order ConfirmDialog */}
       <ConfirmDialog
